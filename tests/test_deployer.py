@@ -8,7 +8,8 @@ import json
 import pytest
 
 import gateway.tools.deployer as deployer
-from gateway.config import DeployerConfig
+import gateway.tools.semaphore as semaphore
+from gateway.config import DeployerConfig, SemaphoreConfig
 
 DEPLOYMENT = {
     "id": "smoke-camina",
@@ -173,6 +174,38 @@ def test_unknown_run_raises_with_the_services_message(dep):
         deployer.run_get("run-missing")
 
 
+# --- reloading the catalog ----------------------------------------------
+
+def test_deployer_reload_runs_the_one_fixed_template(semaphore_server, semaphore_token):
+    base_url, fake = semaphore_server
+    fake.seed_project(semaphore_token, {"id": 1, "name": "infra", "alert": True,
+                                        "max_parallel_tasks": 1})
+    fake.seed_template(semaphore_token, {"id": 3, "name": "minipc-8gb-camina: core",
+                                        "playbook": "playbooks/hosts/minipc-8gb-camina/core.yaml",
+                                        "description": "", "app": "ansible",
+                                        "git_branch": "main"})
+    semaphore.init(SemaphoreConfig(token=semaphore_token), api_url=base_url)
+
+    result = json.loads(deployer.deployer_reload())
+
+    assert result["template"] == "minipc-8gb-camina: core"
+    assert result["task_id"]
+    assert result["arguments"] == ["--tags", "composition", "-e", "target_composition=deployer"]
+    # Semaphore's task-start body takes the arguments as a JSON array string.
+    sent = fake._token_db(semaphore_token)["runs"][-1]
+    assert json.loads(sent["arguments"]) == result["arguments"]
+    assert sent["template_id"] == 3
+
+
+def test_deployer_reload_refuses_a_template_it_cannot_find(semaphore_server, semaphore_token):
+    base_url, fake = semaphore_server
+    fake.seed_project(semaphore_token, {"id": 1, "name": "infra"})
+    semaphore.init(SemaphoreConfig(token=semaphore_token), api_url=base_url)
+
+    with pytest.raises(RuntimeError, match="minipc-8gb-camina: core"):
+        deployer.deployer_reload()
+
+
 # --- configuration ------------------------------------------------------
 
 def test_unconfigured_base_url_says_which_variable_to_set():
@@ -200,4 +233,5 @@ async def test_server_registers_the_deployer_tools():
     from gateway.main import create_server
     names = {t.name for t in await create_server(Config(_env_file=None)).list_tools()}
     assert {"deployments_list", "deployment_get", "deployment_run", "runs_list",
-            "run_get", "run_log", "run_events", "run_cancel", "run_wait"} <= names
+            "run_get", "run_log", "run_events", "run_cancel", "run_wait",
+            "deployer_reload"} <= names

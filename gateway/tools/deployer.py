@@ -25,6 +25,7 @@ import time
 import httpx
 
 from gateway.config import DeployerConfig
+from gateway.tools import semaphore
 from gateway.tools.redact import redact
 
 READ = "read"
@@ -238,7 +239,31 @@ def run_wait(run_id: str, timeout_s: int = 60) -> str:
         time.sleep(min(2.0, max(0.1, deadline - time.monotonic())))
 
 
+# The one Semaphore action that remains, and only because a catalog change is
+# read when the service restarts. Constants, not parameters: a caller cannot
+# choose a playbook, a template or an argument.
+RELOAD_PROJECT = "infra"
+RELOAD_TEMPLATE = "minipc-8gb-camina: core"
+RELOAD_ARGUMENTS = ["--tags", "composition", "-e", "target_composition=deployer"]
+
+
+def deployer_reload() -> str:
+    """Reload the deployment catalog from reviewed main.
+
+    A catalog change is read only when the service restarts, so this redeploys
+    the deployer composition. There is nothing to pass: the template and its
+    arguments are constants in this module, because starting an arbitrary
+    Semaphore task is the capability these tools remove. An active deployment
+    is drained before the container restarts, so this is safe while one runs.
+
+    Returns the Semaphore task id. The redeploy takes a minute or two: poll
+    `jobs_describe(project_id=1, job_id=<id>)` until its status leaves
+    `running`, then `deployments_list` to see the new entry.
+    """
+    return semaphore.run_fixed_template(RELOAD_PROJECT, RELOAD_TEMPLATE, RELOAD_ARGUMENTS)
+
+
 def register(mcp) -> None:
     for fn in [deployments_list, deployment_get, deployment_run, runs_list,
-               run_get, run_log, run_events, run_cancel, run_wait]:
+               run_get, run_log, run_events, run_cancel, run_wait, deployer_reload]:
         mcp.tool()(fn)

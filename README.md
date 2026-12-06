@@ -13,7 +13,7 @@ MCP server providing Claude Code access to personal services: email, Calendar (b
 | **Obsidian** | `list_notes`, `read_note`, `search_notes`, `create_note`, `update_note`, `append_to_note`, `move_note`, `delete_note` |
 | **Karakeep** | `search_bookmarks`, `get_bookmark`, `get_bookmark_content`, `create_bookmark`, `update_bookmark`, `attach_tags`, `detach_tags`, `list_tags`, `get_lists`, `create_list`, `add_to_list`, `remove_from_list` |
 | **OwnTracks** | `get_current_location`, `get_location_history`, `list_tracked_devices` |
-| **Deployer** (the ID-only Ansible path) | `deployments_list`, `deployment_get`, `deployment_run`, `runs_list`, `run_get`, `run_log`, `run_events`, `run_cancel`, `run_wait` |
+| **Deployer** (the ID-only Ansible path) | `deployments_list`, `deployment_get`, `deployment_run`, `runs_list`, `run_get`, `run_log`, `run_events`, `run_cancel`, `run_wait`, `deployer_reload` |
 | **Semaphore** (Ansible Semaphore UI, read-only) | `projects_list`, `projects_search`, `workflows_search`, `pipelines_list`, `pipeline_jobs`, `jobs_describe`, `jobs_logs` |
 | **Issues** (GitHub `awfulwoman/meta`; meta's hourly sweep adds them to the [Cross-Project Overview](https://github.com/users/awfulwoman/projects/4) board, which owns Status) | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `delete_issue`, `add_issue_comment`, `add_checklist_item`, `toggle_checklist_item` |
 | **eBay** (Browse API, read-only) | `get_ebay_listing`, `search_ebay` |
@@ -199,6 +199,12 @@ The Semaphore tools are read-only — they show the nightly runs, their history
 and their logs — because a Semaphore task takes a template id plus arbitrary
 arguments, which is exactly the capability the deployer removes. The Semaphore
 UI keeps that ability for a human.
+
+`deployer_reload` is the exception, and it has no parameters: the template and
+its arguments are constants in `gateway/tools/deployer.py`. It exists because
+the catalog is read once at start-up, so adding an entry means redeploying the
+deployer, and without it an agent could run existing deployments but never add
+one.
 
 Every Ansible run has the vault unlocked, so a failing task can print a secret
 into its log. `jobs_logs`, `jobs_describe`, `run_log` and `run_events` mask the

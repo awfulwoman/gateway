@@ -76,6 +76,14 @@ def _get(path: str) -> list | dict:
         return r.json()
 
 
+def _post(path: str, body: dict) -> list | dict | None:
+    with _client() as c:
+        r = c.post(path, json=body)
+        if r.status_code >= 400:
+            raise RuntimeError(f"Semaphore API error {r.status_code}: {_error_detail(r)}")
+        return None if r.status_code == 204 else r.json()
+
+
 def _get_text(path: str) -> str:
     with _client() as c:
         r = c.get(path)
@@ -184,6 +192,40 @@ def jobs_logs(project_id: int, job_id: int) -> str:
     runs with the vault unlocked."""
     text = _get_text(f"/api/project/{project_id}/tasks/{job_id}/raw_output")
     return json.dumps({"task_id": job_id, "output": redact(text)})
+
+
+def run_fixed_template(project_name: str, template_name: str, arguments: list[str]) -> str:
+    """Queue one run of a named template with arguments fixed by the caller's
+    code. Deliberately not a tool: the only caller is `deployer.deployer_reload`,
+    which pins one invocation (redeploy the deployer so it reads a new catalog).
+    Exposing this as a tool would hand back the arbitrary-arguments capability
+    these tools exist to remove.
+
+    Resolves the project and template by exact name rather than id, so a
+    recreated template keeps working.
+    """
+    projects = [p for p in _get("/api/projects") if p.get("name") == project_name]
+    if len(projects) != 1:
+        raise RuntimeError(
+            f"Semaphore project '{project_name}': expected 1 match, found {len(projects)}")
+    project_id = projects[0]["id"]
+    templates = [t for t in _get(f"/api/project/{project_id}/templates")
+                 if t.get("name") == template_name]
+    if len(templates) != 1:
+        raise RuntimeError(
+            f"Semaphore template '{template_name}': expected 1 match, found {len(templates)}")
+    task = _post(f"/api/project/{project_id}/tasks", {
+        "template_id": templates[0]["id"],
+        "arguments": json.dumps(arguments),
+        "message": "reload the deployer catalog",
+    })
+    return json.dumps({
+        "task_id": task.get("id"),
+        "status": task.get("status"),
+        "project": project_name,
+        "template": template_name,
+        "arguments": arguments,
+    })
 
 
 def register(mcp) -> None:
