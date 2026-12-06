@@ -1,5 +1,10 @@
-"""View and control of Ansible Semaphore UI (the open-source project on camina),
-for inspecting scheduled/failed Ansible runs.
+"""Read-only view of Ansible Semaphore UI (the open-source project on camina),
+for inspecting scheduled, failed and historical Ansible runs.
+
+Running Ansible is not here: that is `gateway/tools/deployer.py`, where an ID
+names a deployment from a reviewed catalog. Semaphore's own run and stop calls
+took a template id plus arbitrary arguments, which is the capability the
+deployer exists to remove.
 
 Terminology note: the tool names use the generic CI vocabulary the rest of the
 world uses, mapped onto Semaphore's own model:
@@ -16,50 +21,15 @@ token is a Semaphore API token, not the admin password.
 from __future__ import annotations
 
 import json
-import re
+
 
 import httpx
 
 from gateway.config import SemaphoreConfig
+from gateway.tools.redact import redact
 
 _config: SemaphoreConfig | None = None
 _api: str = ""  # test override; production uses the config's base_url
-
-# A deploy runs with the vault unlocked, so a failing task can print a secret
-# into its log, and this module hands that log back as text to a caller that
-# reads every character of it.
-#
-# This is not the control. The control is that playbooks never render a vaulted
-# value into a task result without `no_log: true` — enforced for this repo by
-# scripts/validate-secret-logging.py. Masking here is a last resort, and
-# deliberately narrow: only the two shapes that cannot be anything else. A
-# heuristic over `key: value` pairs was tried and reverted; it turned
-# `TASK [preflight-onepassword : Check ...]` into `TASK [preflight-onepassword :
-# <redacted> ...]`, and a log you cannot trust is worse than one you must know
-# to be careful with.
-_REDACTIONS: list[tuple[re.Pattern, object]] = [
-    # Ansible Vault ciphertext, as `ansible-vault view` or a dumped var prints it.
-    (
-        re.compile(r"\$ANSIBLE_VAULT;[^\n]*\n(?:[0-9a-f]{1,80}\n)+", re.MULTILINE),
-        "<redacted: ansible-vault>",
-    ),
-    # PEM private keys.
-    (
-        re.compile(
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
-            re.DOTALL,
-        ),
-        "<redacted: private key>",
-    ),
-]
-
-
-def _redact(text: str) -> str:
-    """Mask secrets in text this process is about to hand to a caller."""
-    for pattern, replacement in _REDACTIONS:
-        text = pattern.sub(replacement, text)
-    return text
-
 
 def init(config: SemaphoreConfig, api_url: str = "") -> None:
     global _config, _api
@@ -112,14 +82,6 @@ def _get_text(path: str) -> str:
         if r.status_code >= 400:
             raise RuntimeError(f"Semaphore API error {r.status_code}: {_error_detail(r)}")
         return r.text
-
-
-def _post(path: str, body: dict) -> list | dict | None:
-    with _client() as c:
-        r = c.post(path, json=body)
-        if r.status_code >= 400:
-            raise RuntimeError(f"Semaphore API error {r.status_code}: {_error_detail(r)}")
-        return None if r.status_code == 204 else r.json()
 
 
 def _project(p: dict) -> dict:
@@ -212,7 +174,7 @@ def jobs_describe(project_id: int, job_id: int) -> str:
     detail = _task(task, full=True)
     for key in ("arguments", "params", "environment"):
         if isinstance(detail.get(key), str):
-            detail[key] = _redact(detail[key])
+            detail[key] = redact(detail[key])
     return json.dumps(detail)
 
 
@@ -221,42 +183,14 @@ def jobs_logs(project_id: int, job_id: int) -> str:
     Semaphore task id. Secrets a failing task prints are masked, since a deploy
     runs with the vault unlocked."""
     text = _get_text(f"/api/project/{project_id}/tasks/{job_id}/raw_output")
-    return json.dumps({"task_id": job_id, "output": _redact(text)})
-
-
-def workflows_run(project_id: int, workflow_id: int, message: str = "",
-                  git_branch: str = "", playbook: str = "", arguments: str = "",
-                  dry_run: bool = False, diff: bool = False, debug: bool = False,
-                  limit: str = "", environment: str = "", inventory_id: int = 0) -> str:
-    """Start a run of a task template ("workflow"): queues a Semaphore task and
-    returns it (its id is the new "pipeline"/"job" id). `workflow_id` is the
-    template id. Optional overrides mirror Semaphore's task-start body; `arguments`
-    is a JSON array string, e.g. '["--tags", "composition"]'."""
-    body: dict = {"template_id": workflow_id}
-    for key, value in (("message", message), ("git_branch", git_branch), ("playbook", playbook),
-                       ("arguments", arguments), ("limit", limit), ("environment", environment)):
-        if value:
-            body[key] = value
-    if inventory_id:
-        body["inventory_id"] = inventory_id
-    if dry_run:
-        body["dry_run"] = True
-    if diff:
-        body["diff"] = True
-    if debug:
-        body["debug"] = True
-    task = _post(f"/api/project/{project_id}/tasks", body)
-    return json.dumps(_task(task, full=True))
-
-
-def pipelines_stop(project_id: int, pipeline_id: int, force: bool = False) -> str:
-    """Stop a running task ("pipeline"). `pipeline_id` is the Semaphore task id.
-    `force` kills the task immediately instead of stopping it gracefully."""
-    _post(f"/api/project/{project_id}/tasks/{pipeline_id}/stop", {"force": force})
-    return json.dumps({"task_id": pipeline_id, "stopped": True})
+    return json.dumps({"task_id": job_id, "output": redact(text)})
 
 
 def register(mcp) -> None:
+    # Read-only on purpose: starting or stopping a privileged Ansible run is
+    # the deployer's job (gateway/tools/deployer.py), where the catalog is the
+    # allowlist and a caller names only an ID. These take project and template
+    # ids, which is exactly the capability that surface removes.
     for fn in [projects_list, projects_search, workflows_search, pipelines_list,
-               pipeline_jobs, jobs_describe, jobs_logs, workflows_run, pipelines_stop]:
+               pipeline_jobs, jobs_describe, jobs_logs]:
         mcp.tool()(fn)

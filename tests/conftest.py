@@ -1,4 +1,5 @@
 from __future__ import annotations
+import json
 import socket
 import threading
 import time
@@ -962,3 +963,172 @@ def semaphore_server():
 @pytest.fixture
 def semaphore_token() -> str:
     return f"test-{uuid.uuid4().hex[:8]}"
+
+
+class _FakeDeployer:
+    """The slice of the deployer's REST API that gateway/tools/deployer.py
+    calls: the catalog, runs, a run's log and its event stream.
+
+    Tokens are checked the way the service checks them — either token may read,
+    only the deploy token may start or cancel — so a tool that used the wrong
+    one fails here rather than in production."""
+
+    def __init__(self):
+        self.read_token = f"read-{uuid.uuid4().hex[:8]}"
+        self.deploy_token = f"deploy-{uuid.uuid4().hex[:8]}"
+        self.reset()
+
+    def reset(self) -> None:
+        self.catalog: list[dict] = []
+        self.run_rows: dict[str, dict] = {}
+        self.log_text: dict[str, str] = {}
+        self.event_rows: dict[str, list[dict]] = {}
+        self.idempotency: dict[str, str] = {}
+        self.cancels: list[str] = []
+        self.run_seq = 0
+
+    # -- seeding
+
+    def seed_deployment(self, deployment: dict) -> None:
+        self.catalog.append(deployment)
+
+    def seed_run(self, run: dict, log: str = "", events: list[dict] | None = None) -> str:
+        run_id = run["run_id"]
+        self.run_rows[run_id] = {"rc": None, "stats": {}, **run}
+        self.log_text[run_id] = log
+        self.event_rows[run_id] = events or []
+        return run_id
+
+    def active_run(self, deployment: str) -> dict | None:
+        for run in self.run_rows.values():
+            if run.get("deployment") == deployment and run.get("state") in ("queued", "running"):
+                return run
+        return None
+
+    # -- auth
+
+    def _allowed(self, request: Request, kind: str) -> bool:
+        header = request.headers.get("authorization", "")
+        token = header[len("Bearer "):] if header.startswith("Bearer ") else ""
+        return token in (self.deploy_token, self.read_token) if kind == "read" else token == self.deploy_token
+
+    # -- handlers
+
+    async def deployments(self, request: Request) -> JSONResponse:
+        if not self._allowed(request, "read"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        return JSONResponse(self.catalog)
+
+    async def deployment(self, request: Request) -> JSONResponse:
+        if not self._allowed(request, "read"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        wanted = request.path_params["deployment_id"]
+        for d in self.catalog:
+            if d["id"] == wanted:
+                return JSONResponse(d)
+        return JSONResponse({"error": "not found"}, status_code=404)
+
+    async def create_run(self, request: Request) -> JSONResponse:
+        if not self._allowed(request, "deploy"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        deployment_id = request.path_params["deployment_id"]
+        if not any(d["id"] == deployment_id for d in self.catalog):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        active = self.active_run(deployment_id)
+        if active:
+            return JSONResponse({"active_run_id": active["run_id"]}, status_code=409)
+        key = request.headers.get("idempotency-key")
+        if key and key in self.idempotency:
+            run_id = self.idempotency[key]
+            return JSONResponse({"run_id": run_id, "state": self.run_rows[run_id]["state"]})
+        self.run_seq += 1
+        run_id = f"run-{self.run_seq}"
+        self.seed_run({"run_id": run_id, "deployment": deployment_id, "state": "queued"})
+        if key:
+            self.idempotency[key] = run_id
+        return JSONResponse({"run_id": run_id, "state": "queued"}, status_code=202)
+
+    async def runs(self, request: Request) -> JSONResponse:
+        if not self._allowed(request, "read"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        rows = list(self.run_rows.values())
+        deployment = request.query_params.get("deployment")
+        if deployment:
+            rows = [r for r in rows if r.get("deployment") == deployment]
+        limit = int(request.query_params.get("limit", 50))
+        return JSONResponse(list(reversed(rows))[:limit])
+
+    async def run(self, request: Request) -> JSONResponse:
+        if not self._allowed(request, "read"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        run = self.run_rows.get(request.path_params["run_id"])
+        if not run:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        return JSONResponse(run)
+
+    async def log(self, request: Request) -> Response:
+        if not self._allowed(request, "read"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        run_id = request.path_params["run_id"]
+        if run_id not in self.log_text:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        offset = int(request.query_params.get("offset", 0))
+        return PlainTextResponse(self.log_text[run_id][offset:])
+
+    async def event_stream(self, request: Request) -> Response:
+        if not self._allowed(request, "read"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        run_id = request.path_params["run_id"]
+        if run_id not in self.event_rows:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        body = "".join(json.dumps(e) + "\n" for e in self.event_rows[run_id])
+        return PlainTextResponse(body)
+
+    async def cancel(self, request: Request) -> JSONResponse:
+        if not self._allowed(request, "deploy"):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        run_id = request.path_params["run_id"]
+        run = self.run_rows.get(run_id)
+        if not run:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        self.cancels.append(run_id)
+        # The service answers 202 with the state it ended in: a queued run is
+        # canceled at once, a running one is asked to stop and reports
+        # "running" until the child exits.
+        state = "running" if run["state"] == "running" else "canceled"
+        run["state"] = state
+        return JSONResponse({"state": state}, status_code=202)
+
+    def app(self) -> Starlette:
+        return Starlette(routes=[
+            Route("/v1/deployments", self.deployments, methods=["GET"]),
+            Route("/v1/deployments/{deployment_id}", self.deployment, methods=["GET"]),
+            Route("/v1/deployments/{deployment_id}/runs", self.create_run, methods=["POST"]),
+            Route("/v1/runs", self.runs, methods=["GET"]),
+            Route("/v1/runs/{run_id}", self.run, methods=["GET"]),
+            Route("/v1/runs/{run_id}/log", self.log, methods=["GET"]),
+            Route("/v1/runs/{run_id}/events", self.event_stream, methods=["GET"]),
+            Route("/v1/runs/{run_id}/cancel", self.cancel, methods=["POST"]),
+        ])
+
+
+@pytest.fixture(scope="session")
+def deployer_server():
+    port = _free_port()
+    fake = _FakeDeployer()
+    server = uvicorn.Server(uvicorn.Config(fake.app(), host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+
+    base_url = f"http://127.0.0.1:{port}"
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    else:
+        raise RuntimeError("fake deployer server did not start in time")
+
+    yield base_url, fake
+
+    server.should_exit = True
+    thread.join(timeout=5)

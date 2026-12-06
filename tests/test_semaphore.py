@@ -207,47 +207,6 @@ def test_jobs_describe_returns_arguments_verbatim(sem):
     assert result["arguments"] == '["-e", "api_token=s3cr3t"]'
 
 
-# --- workflows_run / pipelines_stop -------------------------------------
-
-def test_workflows_run_queues_a_task_with_minimal_body(sem):
-    fake, token = sem
-    result = json.loads(semaphore.workflows_run(1, workflow_id=10))
-
-    assert result["template_id"] == 10
-    assert result["status"] == "waiting"
-    assert fake._token_db(token)["runs"] == [{"template_id": 10}]
-
-
-def test_workflows_run_passes_overrides(sem):
-    fake, token = sem
-    semaphore.workflows_run(
-        1, workflow_id=10, message="retry storage", git_branch="main",
-        arguments='["--tags", "composition"]', dry_run=True, debug=True,
-        limit="server-64gb-storage", environment="{}", inventory_id=7,
-    )
-
-    assert fake._token_db(token)["runs"][-1] == {
-        "template_id": 10, "message": "retry storage", "git_branch": "main",
-        "arguments": '["--tags", "composition"]', "dry_run": True, "debug": True,
-        "limit": "server-64gb-storage", "environment": "{}", "inventory_id": 7,
-    }
-
-
-def test_pipelines_stop_posts_stop(sem):
-    fake, token = sem
-    result = json.loads(semaphore.pipelines_stop(1, pipeline_id=101))
-
-    assert result == {"task_id": 101, "stopped": True}
-    assert fake._token_db(token)["stops"] == [{"task_id": 101, "force": False}]
-
-
-def test_pipelines_stop_with_force(sem):
-    fake, token = sem
-    semaphore.pipelines_stop(1, pipeline_id=101, force=True)
-
-    assert fake._token_db(token)["stops"] == [{"task_id": 101, "force": True}]
-
-
 # --- errors -------------------------------------------------------------
 
 def test_unknown_task_raises_with_semaphores_message(sem):
@@ -274,5 +233,6 @@ async def test_server_registers_the_semaphore_tools():
     from gateway.main import create_server
     names = {t.name for t in await create_server(Config(_env_file=None)).list_tools()}
     assert {"projects_list", "projects_search", "workflows_search", "pipelines_list",
-            "pipeline_jobs", "jobs_describe", "jobs_logs", "workflows_run",
-            "pipelines_stop"} <= names
+            "pipeline_jobs", "jobs_describe", "jobs_logs"} <= names
+    # Running Ansible is the deployer's job; these must not come back here.
+    assert not {"workflows_run", "pipelines_stop"} & names

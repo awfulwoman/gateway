@@ -13,7 +13,8 @@ MCP server providing Claude Code access to personal services: email, Calendar (b
 | **Obsidian** | `list_notes`, `read_note`, `search_notes`, `create_note`, `update_note`, `append_to_note`, `move_note`, `delete_note` |
 | **Karakeep** | `search_bookmarks`, `get_bookmark`, `get_bookmark_content`, `create_bookmark`, `update_bookmark`, `attach_tags`, `detach_tags`, `list_tags`, `get_lists`, `create_list`, `add_to_list`, `remove_from_list` |
 | **OwnTracks** | `get_current_location`, `get_location_history`, `list_tracked_devices` |
-| **Semaphore** (Ansible Semaphore UI) | `projects_list`, `projects_search`, `workflows_search`, `pipelines_list`, `pipeline_jobs`, `jobs_describe`, `jobs_logs`, `workflows_run`, `pipelines_stop` |
+| **Deployer** (the ID-only Ansible path) | `deployments_list`, `deployment_get`, `deployment_run`, `runs_list`, `run_get`, `run_log`, `run_events`, `run_cancel`, `run_wait` |
+| **Semaphore** (Ansible Semaphore UI, read-only) | `projects_list`, `projects_search`, `workflows_search`, `pipelines_list`, `pipeline_jobs`, `jobs_describe`, `jobs_logs` |
 | **Issues** (GitHub `awfulwoman/meta`; meta's hourly sweep adds them to the [Cross-Project Overview](https://github.com/users/awfulwoman/projects/4) board, which owns Status) | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `delete_issue`, `add_issue_comment`, `add_checklist_item`, `toggle_checklist_item` |
 | **eBay** (Browse API, read-only) | `get_ebay_listing`, `search_ebay` |
 
@@ -183,15 +184,29 @@ All config via environment variables (or `.env` file):
 | `GATEWAY_MICROPUB__TOKEN` | micropub-server access token with scopes `draft update media` and no `delete` (make it with `micropub-server token --scope "draft update media"`), so agents can only create and edit drafts |
 | `GATEWAY_WEBMENTIONS__BASE_URL` | webmention-server URL (`https://webmention.awfulwoman.com`), for the Webmention review tools |
 | `GATEWAY_WEBMENTIONS__TOKEN` | webmention-server's admin API token (`ADMIN_API_TOKEN`). The tools only list, reject and send; approving stays with the owner at `/admin`, because a stranger's text reaches the agent. They never touch rules or delete records |
-| `GATEWAY_SEMAPHORE__BASE_URL` | Ansible Semaphore UI URL (`https://semaphore.<domain>`), for the Semaphore tools (inspect runs, start and stop them) |
+| `GATEWAY_SEMAPHORE__BASE_URL` | Ansible Semaphore UI URL (`https://semaphore.<domain>`), for the read-only Semaphore tools (projects, templates, history, logs) |
 | `GATEWAY_SEMAPHORE__TOKEN` | Semaphore API token (Bearer), minted under Admin → API Tokens in the Semaphore UI — not the admin password |
+| `GATEWAY_DEPLOYER__BASE_URL` | deployer URL (`http://<camina tailnet address>:8096`), for running and watching deployments |
+| `GATEWAY_DEPLOYER__READ_TOKEN` | deployer's read token: watch runs, logs and events |
+| `GATEWAY_DEPLOYER__DEPLOY_TOKEN` | deployer's deploy token: start and cancel runs (and read) |
 
-A Semaphore run has the Ansible vault unlocked, so a failing task can print a
-secret into its log. `jobs_logs` and `jobs_describe` mask the shapes that
-actually leak — dumped vault/PEM blobs, and `key: value` pairs whose key names
-a secret — before returning them. That is best-effort defence in depth, not a
-boundary: the boundary is that no Semaphore template takes the playbook as a
-per-task override (see `composition-semaphore` in the infra repo).
+### Where Ansible runs
+
+Only through the **deployer**. Its catalog (`deployments.yaml` in the infra
+repo, beside the playbooks) is the allowlist, and every tool takes an ID: no
+playbook, inventory, tags, extra vars or command line, and one run per host.
+The Semaphore tools are read-only — they show the nightly runs, their history
+and their logs — because a Semaphore task takes a template id plus arbitrary
+arguments, which is exactly the capability the deployer removes. The Semaphore
+UI keeps that ability for a human.
+
+Every Ansible run has the vault unlocked, so a failing task can print a secret
+into its log. `jobs_logs`, `jobs_describe`, `run_log` and `run_events` mask the
+shapes that actually leak — dumped vault/PEM blobs — before returning them.
+That is best-effort defence in depth, not a boundary: the boundary is the
+catalog, and the fact that playbooks in this fleet never render a vaulted value
+into a task result without `no_log: true` (`scripts/validate-secret-logging.py`
+enforces it).
 | `GATEWAY_SERVER__HOST` | SSE server bind address (default 127.0.0.1) |
 | `GATEWAY_SERVER__PORT` | SSE server port (default 4000) |
 | `GATEWAY_SERVER__AUTH_TOKENS` | Comma-separated bearer tokens required on `/mcp`. Each entry is `label:secret` (label names the caller in the usage log); a bare `secret` gets an auto label. Unset = auth disabled (startup warning). |
