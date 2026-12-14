@@ -83,26 +83,14 @@ class OwnTracksConfig(BaseModel):
 class SemaphoreConfig(BaseModel):
     """Ansible Semaphore UI on camina — inspect projects, task templates
     (the "workflows"), task runs (the "pipelines"/"jobs") and their logs.
-    Read-only on purpose: starting a run is the deployer's job (see
-    `DeployerConfig`), so there is one privileged action path and it takes an
-    ID, not a template plus arguments. `token` is a Semaphore API token
+    Read-only on purpose: starting a run is playrunner's job (REST, by
+    playbook path), so there is one privileged action path and it is
+    validated at submit. `token` is a Semaphore API token
     (Bearer), minted under Admin → API Tokens in the Semaphore UI; the admin
     *password* and the `fleet_key` access key the infra role stores are not
     interchangeable with it."""
     base_url: str = ""
     token: str = ""
-
-
-class DeployerConfig(BaseModel):
-    """The deployer on camina — the ID-only Ansible path. Deployments are
-    declared in `deployments.yaml` beside the playbooks; a caller names an ID
-    and nothing else. `read_token` may watch and `deploy_token` may start and
-    cancel (and watch); both are bearer secrets, and Ansible output is
-    secret-bearing because a playbook can print a value it forgot to mark
-    `no_log`."""
-    base_url: str = ""
-    read_token: str = ""
-    deploy_token: str = ""
 
 
 class RemindersConfig(BaseModel):
@@ -181,7 +169,6 @@ class Config(BaseSettings):
     webmentions: WebmentionsConfig = WebmentionsConfig()
     owntracks: OwnTracksConfig = OwnTracksConfig()
     semaphore: SemaphoreConfig = SemaphoreConfig()
-    deployer: DeployerConfig = DeployerConfig()
     reminders: RemindersConfig = RemindersConfig()
     radicale: RadicaleConfig = RadicaleConfig()
     reminders_server: RemindersServerConfig = RemindersServerConfig()

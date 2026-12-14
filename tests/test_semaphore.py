@@ -234,5 +234,5 @@ async def test_server_registers_the_semaphore_tools():
     names = {t.name for t in await create_server(Config(_env_file=None)).list_tools()}
     assert {"projects_list", "projects_search", "workflows_search", "pipelines_list",
             "pipeline_jobs", "jobs_describe", "jobs_logs"} <= names
-    # Running Ansible is the deployer's job; these must not come back here.
+    # Running Ansible is playrunner's job; these must not come back here.
     assert not {"workflows_run", "pipelines_stop"} & names

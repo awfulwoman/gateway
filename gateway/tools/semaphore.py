@@ -1,10 +1,11 @@
 """Read-only view of Ansible Semaphore UI (the open-source project on camina),
 for inspecting scheduled, failed and historical Ansible runs.
 
-Running Ansible is not here: that is `gateway/tools/deployer.py`, where an ID
-names a deployment from a reviewed catalog. Semaphore's own run and stop calls
+Running Ansible is not here: that is playrunner, the REST service that
+replaced the deployer, addressed by playbook path with tags, allowlisted
+extra vars and a limit validated at submit. Semaphore's own run and stop calls
 took a template id plus arbitrary arguments, which is the capability the
-deployer exists to remove.
+read-only tools exist to remove.
 
 Terminology note: the tool names use the generic CI vocabulary the rest of the
 world uses, mapped onto Semaphore's own model:
@@ -194,45 +195,11 @@ def jobs_logs(project_id: int, job_id: int) -> str:
     return json.dumps({"task_id": job_id, "output": redact(text)})
 
 
-def run_fixed_template(project_name: str, template_name: str, arguments: list[str]) -> str:
-    """Queue one run of a named template with arguments fixed by the caller's
-    code. Deliberately not a tool: the only caller is `deployer.deployer_reload`,
-    which pins one invocation (redeploy the deployer so it reads a new catalog).
-    Exposing this as a tool would hand back the arbitrary-arguments capability
-    these tools exist to remove.
-
-    Resolves the project and template by exact name rather than id, so a
-    recreated template keeps working.
-    """
-    projects = [p for p in _get("/api/projects") if p.get("name") == project_name]
-    if len(projects) != 1:
-        raise RuntimeError(
-            f"Semaphore project '{project_name}': expected 1 match, found {len(projects)}")
-    project_id = projects[0]["id"]
-    templates = [t for t in _get(f"/api/project/{project_id}/templates")
-                 if t.get("name") == template_name]
-    if len(templates) != 1:
-        raise RuntimeError(
-            f"Semaphore template '{template_name}': expected 1 match, found {len(templates)}")
-    task = _post(f"/api/project/{project_id}/tasks", {
-        "template_id": templates[0]["id"],
-        "arguments": json.dumps(arguments),
-        "message": "reload the deployer catalog",
-    })
-    return json.dumps({
-        "task_id": task.get("id"),
-        "status": task.get("status"),
-        "project": project_name,
-        "template": template_name,
-        "arguments": arguments,
-    })
-
-
 def register(mcp) -> None:
     # Read-only on purpose: starting or stopping a privileged Ansible run is
-    # the deployer's job (gateway/tools/deployer.py), where the catalog is the
-    # allowlist and a caller names only an ID. These take project and template
-    # ids, which is exactly the capability that surface removes.
+    # playrunner's job (REST, by playbook path), where reviewed main and
+    # submit-time validation are the allowlist. These take project and
+    # template ids, which is exactly the capability that surface removes.
     for fn in [projects_list, projects_search, workflows_search, pipelines_list,
                pipeline_jobs, jobs_describe, jobs_logs]:
         mcp.tool()(fn)

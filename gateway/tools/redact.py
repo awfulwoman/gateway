@@ -2,8 +2,8 @@
 
 Ansible output is secret-bearing: a run has the vault unlocked, so a failing
 task can print a value into its log that a playbook forgot to mark `no_log`.
-The Semaphore and deployer tools both return that text to a caller that reads
-every character of it, so both pass it through here.
+The Semaphore tools return that text to a caller that reads
+every character of it, so they pass it through here.
 
 This is not the control. The control is that playbooks never render a vaulted
 value into a task result without `no_log: true` — enforced for this repo by
