@@ -1,4 +1,4 @@
-# Gateway Server + CLI tools
+# Gateway Server
 
 MCP server providing Claude Code access to personal services: email, Calendar (backed by real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server)), Contacts (backed by real macOS Contacts via [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server)), Reminders (backed by real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server)), an Obsidian vault, Karakeep bookmarks, OwnTracks location, issues (GitHub issues in the `awfulwoman/meta` repo), and eBay listings (read-only, via eBay's Browse API).
 
@@ -139,28 +139,6 @@ Or for stdio mode (Claude Code spawns the process on demand):
 ```bash
 claude mcp add --scope user gateway -- uv --project /path/to/gateway run gateway --transport stdio
 ```
-
-## CLI (`gw`)
-
-A command-line client for the same tools, useful for scripting or quick lookups
-without going through Claude.
-
-```bash
-gw calendar list-events today
-gw reminders list --list Shopping
-gw bookmarks search "python"
-```
-
-Global options:
-
-| Option | Env var | Default | Description |
-|---|---|---|---|
-| `--server` | `GATEWAY_URL` | `http://127.0.0.1:4000/mcp` | Gateway server URL |
-| `--token` | `GATEWAY_TOKEN` | (none) | Bearer token, sent as `Authorization: Bearer <token>` — only needed if the server has auth enabled |
-
-Command groups: `calendar`, `reminders`, `contacts`, `email`, `notes`, `bookmarks`,
-`location`, `issues`. Run `gw --help` or `gw <group> --help` for the full list of
-subcommands.
 
 ## Configuration
 
