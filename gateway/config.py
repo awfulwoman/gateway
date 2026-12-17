@@ -27,14 +27,6 @@ class ObsidianConfig(BaseModel):
     vault_path: str = ""
 
 
-class GitHubConfig(BaseModel):
-    """Backs the issues tools, which call the GitHub REST API directly. `repo` is
-    owner/name; `token` is a PAT with issues read/write on that repo, supplied as
-    GATEWAY_GITHUB__TOKEN."""
-    repo: str = "awfulwoman/meta"
-    token: str = ""
-
-
 class CalendarServerConfig(BaseModel):
     """apple-calendar-server on Malcolm — real Apple Calendar via EventKit,
     replacing Google Calendar as gateway's calendar backend."""
@@ -78,19 +70,6 @@ class OwnTracksConfig(BaseModel):
     password: str = ""
     owntracks_user: str = ""
     owntracks_device: str = ""
-
-
-class SemaphoreConfig(BaseModel):
-    """Ansible Semaphore UI on camina — inspect projects, task templates
-    (the "workflows"), task runs (the "pipelines"/"jobs") and their logs.
-    Read-only on purpose: starting a run is playrunner's job (REST, by
-    playbook path), so there is one privileged action path and it is
-    validated at submit. `token` is a Semaphore API token
-    (Bearer), minted under Admin → API Tokens in the Semaphore UI; the admin
-    *password* and the `fleet_key` access key the infra role stores are not
-    interchangeable with it."""
-    base_url: str = ""
-    token: str = ""
 
 
 class RemindersConfig(BaseModel):
@@ -161,14 +140,12 @@ class Config(BaseSettings):
 
     mail_archive_server: MailArchiveServerConfig = MailArchiveServerConfig()
     obsidian: ObsidianConfig = ObsidianConfig()
-    github: GitHubConfig = GitHubConfig()
     calendar_server: CalendarServerConfig = CalendarServerConfig()
     karakeep: KarakeepConfig = KarakeepConfig()
     ebay: EbayConfig = EbayConfig()
     micropub: MicropubConfig = MicropubConfig()
     webmentions: WebmentionsConfig = WebmentionsConfig()
     owntracks: OwnTracksConfig = OwnTracksConfig()
-    semaphore: SemaphoreConfig = SemaphoreConfig()
     reminders: RemindersConfig = RemindersConfig()
     radicale: RadicaleConfig = RadicaleConfig()
     reminders_server: RemindersServerConfig = RemindersServerConfig()
