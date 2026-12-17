@@ -12,7 +12,7 @@ from gateway import auth
 from gateway.config import Config
 from gateway.http_auth import BearerAuthMiddleware
 from gateway.reminders import http as reminders_http
-from gateway.tools import calendar, contacts, reminders, email, obsidian, karakeep, owntracks, ebay, micropub, webmentions
+from gateway.tools import calendar, contacts, reminders, obsidian, karakeep, owntracks, ebay, micropub, webmentions
 from gateway.usage import UsageLogMiddleware
 
 logger = logging.getLogger("gateway")
@@ -108,9 +108,6 @@ def create_server(config: Config) -> FastMCP:
 
     contacts.init(config.contacts_server)
     contacts.register(mcp)
-
-    email.init(config.mail_archive_server)
-    email.register(mcp)
 
     obsidian.init(config.obsidian)
     obsidian.register(mcp)
