@@ -7,10 +7,6 @@ def _split_csv(v):
     return [t.strip() for t in v.split(",") if t.strip()] if isinstance(v, str) else v
 
 
-class ObsidianConfig(BaseModel):
-    vault_path: str = ""
-
-
 class CalendarServerConfig(BaseModel):
     """apple-calendar-server on Malcolm — real Apple Calendar via EventKit,
     replacing Google Calendar as gateway's calendar backend."""
@@ -27,11 +23,6 @@ class EbayConfig(BaseModel):
     client_id: str = ""
     client_secret: str = ""
     marketplace: str = "EBAY_DE"
-
-
-class KarakeepConfig(BaseModel):
-    base_url: str = ""
-    api_key: str = ""
 
 
 class MicropubConfig(BaseModel):
@@ -122,9 +113,7 @@ class Config(BaseSettings):
         env_file_encoding="utf-8",
     )
 
-    obsidian: ObsidianConfig = ObsidianConfig()
     calendar_server: CalendarServerConfig = CalendarServerConfig()
-    karakeep: KarakeepConfig = KarakeepConfig()
     ebay: EbayConfig = EbayConfig()
     micropub: MicropubConfig = MicropubConfig()
     webmentions: WebmentionsConfig = WebmentionsConfig()
