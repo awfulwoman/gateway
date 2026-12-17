@@ -146,10 +146,6 @@ All config via environment variables (or `.env` file):
 
 | Variable | Description |
 |---|---|
-| `GATEWAY_IMAP__HOST` | IMAP server hostname |
-| `GATEWAY_IMAP__PORT` | IMAP port (default 993) |
-| `GATEWAY_IMAP__USERNAME` | IMAP username |
-| `GATEWAY_IMAP__PASSWORD` | IMAP password |
 | `GATEWAY_OBSIDIAN__VAULT_PATH` | Absolute path to Obsidian vault |
 | `GATEWAY_CALENDAR_SERVER__BASE_URL` | apple-calendar-server base URL (see apple-calendar-server setup above) |
 | `GATEWAY_CALENDAR_SERVER__BEARER_TOKEN` | apple-calendar-server bearer token |
