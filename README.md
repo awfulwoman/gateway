@@ -1,16 +1,14 @@
 # Gateway Server
 
-MCP server providing Claude Code access to personal services: Calendar (backed by real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server)), Contacts (backed by real macOS Contacts via [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server)), Reminders (backed by real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server)), an Obsidian vault, Karakeep bookmarks, OwnTracks location, and eBay listings (read-only, via eBay's Browse API).
+MCP server providing Claude Code access to personal services: Calendar (backed by real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server)), Contacts (backed by real macOS Contacts via [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server)), Reminders (backed by real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server)), OwnTracks location, and eBay listings (read-only, via eBay's Browse API).
 
-## Tools (51 total)
+## Tools (31 total)
 
 | Group | Tools |
 |---|---|
 | **Calendar** | `list_calendars`, `list_calendar_events`, `search_calendar_events`, `create_calendar_event`, `update_calendar_event`, `delete_calendar_event` |
 | **Reminders** | `list_reminder_lists`, `list_reminders`, `create_reminder`, `complete_reminder`, `delete_reminder`, `search_reminders` |
 | **Contacts** | `lookup_contact`, `search_contacts`, `list_contacts`, `create_contact`, `update_contact`, `delete_contact` |
-| **Obsidian** | `list_notes`, `read_note`, `search_notes`, `create_note`, `update_note`, `append_to_note`, `move_note`, `delete_note` |
-| **Karakeep** | `search_bookmarks`, `get_bookmark`, `get_bookmark_content`, `create_bookmark`, `update_bookmark`, `attach_tags`, `detach_tags`, `list_tags`, `get_lists`, `create_list`, `add_to_list`, `remove_from_list` |
 | **OwnTracks** | `get_current_location`, `get_location_history`, `list_tracked_devices` |
 | **Micropub** (draft posts on awfulwoman.com) | `create_post`, `update_post`, `get_post`, `list_posts`, `upload_media` |
 | **Webmentions** (review/reject/send) | `list_webmentions`, `reject_webmention`, `send_webmentions` |
@@ -29,10 +27,10 @@ $EDITOR .env
 
 ## Running
 
-**SSE mode** (persistent HTTP server, default):
+**HTTP mode** (stateless streamable HTTP server, default):
 ```bash
 uv run gateway
-# Listening at http://127.0.0.1:4000/sse
+# Serving /mcp at http://127.0.0.1:4000/mcp (POST, JSON responses; GET /mcp answers 405)
 ```
 
 **stdio mode** (spawned on demand by Claude Code):
@@ -52,8 +50,7 @@ apple-reminders-server / apple-calendar-server, reached over HTTP via
 `GATEWAY_CONTACTS_SERVER__*` / `GATEWAY_REMINDERS_SERVER__*` /
 `GATEWAY_CALENDAR_SERVER__*` — all three run natively on Malcolm (the always-on Mac,
 for Contacts/EventKit access), not in this container. All three work the same in the
-container as on macOS — no platform-specific dependency to exclude here. Mount
-`GATEWAY_OBSIDIAN__VAULT_PATH` as a volume so notes persist across container restarts. See
+container as on macOS — no platform-specific dependency to exclude here. See
 [`meta/specs/gateway/2026-07-19-docker-deployment-design.md`](https://github.com/awfulwoman/meta/blob/main/specs/gateway/2026-07-19-docker-deployment-design.md)
 for the design and
 [`docs/superpowers/plans/2026-07-19-docker-deployment.md`](docs/superpowers/plans/2026-07-19-docker-deployment.md)
@@ -145,17 +142,14 @@ All config via environment variables (or `.env` file):
 
 | Variable | Description |
 |---|---|
-| `GATEWAY_OBSIDIAN__VAULT_PATH` | Absolute path to Obsidian vault |
 | `GATEWAY_CALENDAR_SERVER__BASE_URL` | apple-calendar-server base URL (see apple-calendar-server setup above) |
 | `GATEWAY_CALENDAR_SERVER__BEARER_TOKEN` | apple-calendar-server bearer token |
-| `GATEWAY_KARAKEEP__BASE_URL` | Karakeep instance URL |
-| `GATEWAY_KARAKEEP__API_KEY` | Karakeep API key |
 | `GATEWAY_MICROPUB__BASE_URL` | micropub-server URL (`https://indie.awfulwoman.com`), for the draft-post tools |
 | `GATEWAY_MICROPUB__TOKEN` | micropub-server access token with scopes `draft update media` and no `delete` (make it with `micropub-server token --scope "draft update media"`), so agents can only create and edit drafts |
 | `GATEWAY_WEBMENTIONS__BASE_URL` | webmention-server URL (`https://webmention.awfulwoman.com`), for the Webmention review tools |
 | `GATEWAY_WEBMENTIONS__TOKEN` | webmention-server's admin API token (`ADMIN_API_TOKEN`). The tools only list, reject and send; approving stays with the owner at `/admin`, because a stranger's text reaches the agent. They never touch rules or delete records |
-| `GATEWAY_SERVER__HOST` | SSE server bind address (default 127.0.0.1) |
-| `GATEWAY_SERVER__PORT` | SSE server port (default 4000) |
+| `GATEWAY_SERVER__HOST` | HTTP server bind address (default 127.0.0.1) |
+| `GATEWAY_SERVER__PORT` | HTTP server port (default 4000) |
 | `GATEWAY_SERVER__AUTH_TOKENS` | Comma-separated bearer tokens required on `/mcp`. Each entry is `label:secret` (label names the caller in the usage log); a bare `secret` gets an auto label. Unset = auth disabled (startup warning). |
 | `GATEWAY_USAGE_LOG__ENABLED` | Log one JSON line per `/mcp` request (default `true`). |
 | `GATEWAY_USAGE_LOG__PATH` | Also append pure JSONL to this rotating file (unset = stdout only). |
@@ -181,7 +175,7 @@ set. `/v1/*` is not covered (it is slated for removal — see
 ```json
 {"ts":"2026-09-10T19:33:54.796984Z","caller":"laptop","ip":"127.0.0.1",
  "ua":"claude-code/1.2","status":200,"duration_ms":9.4,
- "method":"tools/call","tool":"list_notes","args":{"limit":3},"rpc_id":1}
+ "method":"tools/call","tool":"list_calendars","args":{"limit":3},"rpc_id":1}
 ```
 
 `caller` is the label of the matched `GATEWAY_SERVER__AUTH_TOKENS` entry, or
