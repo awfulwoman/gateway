@@ -30,4 +30,3 @@ build-backend = "hatchling.build"
 
 [project.scripts]
 gateway = "gateway.main:main"
-gw = "gateway.cli:main"
