@@ -1,20 +1,20 @@
 # Gateway Server
 
-MCP server providing Claude Code access to personal services: email, Calendar (backed by real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server)), Contacts (backed by real macOS Contacts via [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server)), Reminders (backed by real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server)), an Obsidian vault, Karakeep bookmarks, OwnTracks location, issues (GitHub issues in the `awfulwoman/meta` repo), and eBay listings (read-only, via eBay's Browse API).
+MCP server providing Claude Code access to personal services: email, Calendar (backed by real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server)), Contacts (backed by real macOS Contacts via [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server)), Reminders (backed by real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server)), an Obsidian vault, Karakeep bookmarks, OwnTracks location, and eBay listings (read-only, via eBay's Browse API).
 
-## Tools (76 total)
+## Tools (57 total)
 
 | Group | Tools |
 |---|---|
 | **Calendar** | `list_calendars`, `list_calendar_events`, `search_calendar_events`, `create_calendar_event`, `update_calendar_event`, `delete_calendar_event` |
 | **Reminders** | `list_reminder_lists`, `list_reminders`, `create_reminder`, `complete_reminder`, `delete_reminder`, `search_reminders` |
 | **Contacts** | `lookup_contact`, `search_contacts`, `list_contacts`, `create_contact`, `update_contact`, `delete_contact` |
-| **Email** | `list_folders`, `list_emails`, `fetch_unread_emails`, `search_emails`, `fetch_email_body`, `mark_email_read` |
+| **Email** | `list_email_accounts`, `list_emails`, `fetch_unread_emails`, `search_emails`, `fetch_email_body`, `mark_email_read` |
 | **Obsidian** | `list_notes`, `read_note`, `search_notes`, `create_note`, `update_note`, `append_to_note`, `move_note`, `delete_note` |
 | **Karakeep** | `search_bookmarks`, `get_bookmark`, `get_bookmark_content`, `create_bookmark`, `update_bookmark`, `attach_tags`, `detach_tags`, `list_tags`, `get_lists`, `create_list`, `add_to_list`, `remove_from_list` |
 | **OwnTracks** | `get_current_location`, `get_location_history`, `list_tracked_devices` |
-| **Semaphore** (Ansible Semaphore UI, read-only) | `projects_list`, `projects_search`, `workflows_search`, `pipelines_list`, `pipeline_jobs`, `jobs_describe`, `jobs_logs` |
-| **Issues** (GitHub `awfulwoman/meta`; meta's hourly sweep adds them to the [Cross-Project Overview](https://github.com/users/awfulwoman/projects/4) board, which owns Status) | `list_issues`, `get_issue`, `create_issue`, `update_issue`, `delete_issue`, `add_issue_comment`, `add_checklist_item`, `toggle_checklist_item` |
+| **Micropub** (draft posts on awfulwoman.com) | `create_post`, `update_post`, `get_post`, `list_posts`, `upload_media` |
+| **Webmentions** (review/reject/send) | `list_webmentions`, `reject_webmention`, `send_webmentions` |
 | **eBay** (Browse API, read-only) | `get_ebay_listing`, `search_ebay` |
 
 ## Setup
@@ -155,14 +155,16 @@ All config via environment variables (or `.env` file):
 | `GATEWAY_CALENDAR_SERVER__BEARER_TOKEN` | apple-calendar-server bearer token |
 | `GATEWAY_KARAKEEP__BASE_URL` | Karakeep instance URL |
 | `GATEWAY_KARAKEEP__API_KEY` | Karakeep API key |
-| `GATEWAY_GITHUB__REPO` | Repo holding issues (default `awfulwoman/meta`), reached via the GitHub REST API. |
-| `GATEWAY_GITHUB__TOKEN` | GitHub PAT with `Issues: Read and write` on that repo. |
 | `GATEWAY_MICROPUB__BASE_URL` | micropub-server URL (`https://indie.awfulwoman.com`), for the draft-post tools |
 | `GATEWAY_MICROPUB__TOKEN` | micropub-server access token with scopes `draft update media` and no `delete` (make it with `micropub-server token --scope "draft update media"`), so agents can only create and edit drafts |
 | `GATEWAY_WEBMENTIONS__BASE_URL` | webmention-server URL (`https://webmention.awfulwoman.com`), for the Webmention review tools |
 | `GATEWAY_WEBMENTIONS__TOKEN` | webmention-server's admin API token (`ADMIN_API_TOKEN`). The tools only list, reject and send; approving stays with the owner at `/admin`, because a stranger's text reaches the agent. They never touch rules or delete records |
-| `GATEWAY_SEMAPHORE__BASE_URL` | Ansible Semaphore UI URL (`https://semaphore.<domain>`), for the read-only Semaphore tools (projects, templates, history, logs) |
-| `GATEWAY_SEMAPHORE__TOKEN` | Semaphore API token (Bearer), minted under Admin → API Tokens in the Semaphore UI — not the admin password |
+| `GATEWAY_SERVER__HOST` | SSE server bind address (default 127.0.0.1) |
+| `GATEWAY_SERVER__PORT` | SSE server port (default 4000) |
+| `GATEWAY_SERVER__AUTH_TOKENS` | Comma-separated bearer tokens required on `/mcp`. Each entry is `label:secret` (label names the caller in the usage log); a bare `secret` gets an auto label. Unset = auth disabled (startup warning). |
+| `GATEWAY_USAGE_LOG__ENABLED` | Log one JSON line per `/mcp` request (default `true`). |
+| `GATEWAY_USAGE_LOG__PATH` | Also append pure JSONL to this rotating file (unset = stdout only). |
+| `GATEWAY_USAGE_LOG__MAX_BYTES` / `__BACKUPS` | Rotation size and kept-file count (defaults 10 MiB, 5). |
 
 ### Where Ansible runs
 
@@ -173,26 +175,6 @@ submit; overlapping host sets are rejected with a 409 that names the blocker;
 every caller is a per-agent token and every run records its actor. The
 design is `meta/specs/playrunner/01-design.md`. The deployer that preceded it
 — an ID-only catalog — is retired, and with it this repo's deployer tools.
-
-The Semaphore tools are read-only — they show the nightly runs, their history
-and their logs — because a Semaphore task takes a template id plus arbitrary
-arguments, which is exactly the capability the read-only stance removes. The
-Semaphore UI keeps that ability for a human.
-
-Every Ansible run has the vault unlocked, so a failing task can print a secret
-into its log. `jobs_logs` and `jobs_describe` mask the
-shapes that actually leak — dumped vault/PEM blobs — before returning them.
-That is best-effort defence in depth, not a boundary: the boundary is reviewed
-main plus playrunner's submit-time validation, and the fact that playbooks in
-this fleet never render a vaulted value
-into a task result without `no_log: true` (`scripts/validate-secret-logging.py`
-enforces it).
-| `GATEWAY_SERVER__HOST` | SSE server bind address (default 127.0.0.1) |
-| `GATEWAY_SERVER__PORT` | SSE server port (default 4000) |
-| `GATEWAY_SERVER__AUTH_TOKENS` | Comma-separated bearer tokens required on `/mcp`. Each entry is `label:secret` (label names the caller in the usage log); a bare `secret` gets an auto label. Unset = auth disabled (startup warning). |
-| `GATEWAY_USAGE_LOG__ENABLED` | Log one JSON line per `/mcp` request (default `true`). |
-| `GATEWAY_USAGE_LOG__PATH` | Also append pure JSONL to this rotating file (unset = stdout only). |
-| `GATEWAY_USAGE_LOG__MAX_BYTES` / `__BACKUPS` | Rotation size and kept-file count (defaults 10 MiB, 5). |
 
 ## Usage logging
 
