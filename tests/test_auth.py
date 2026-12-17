@@ -3,8 +3,8 @@ from gateway.auth import Client, client_ip, parse_clients, resolve
 
 
 def test_parse_labelled_entries():
-    clients = parse_clients(["laptop:abc", "gw-cli:def"])
-    assert clients == [Client("laptop", "abc"), Client("gw-cli", "def")]
+    clients = parse_clients(["laptop:abc", "hermes:def"])
+    assert clients == [Client("laptop", "abc"), Client("hermes", "def")]
 
 
 def test_parse_bare_token_gets_stable_fingerprint_label():
