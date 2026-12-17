@@ -85,8 +85,7 @@ up here too, instead of only ever seeing writes that went through Gateway itself
    `system-apple-contacts-server`).
 2. Set `GATEWAY_CONTACTS_SERVER__BASE_URL` and `__BEARER_TOKEN` to match.
 
-Unlike Reminders and Calendar, there's no offline-sync `/v1` API or LWW/tombstone
-contract for Contacts — see
+There's no LWW/tombstone contract for Contacts — see
 [`meta/specs/gateway/2026-07-19-radicale-contacts-reminders-design.md`](https://github.com/awfulwoman/meta/blob/main/specs/gateway/2026-07-19-radicale-contacts-reminders-design.md)
 for the original Radicale-backed design this backend swap builds on.
 
@@ -103,10 +102,6 @@ instead of only ever seeing writes that went through Gateway itself.
 1. Deploy apple-reminders-server on Malcolm (see its own README, and the infra role
    `system-apple-reminders-server`).
 2. Set `GATEWAY_REMINDERS_SERVER__BASE_URL` and `__BEARER_TOKEN` to match.
-
-The `/v1/reminders` JSON-HTTP sync API (`gateway/reminders/http.py`) and its own auth
-(`GATEWAY_REMINDERS__API_TOKENS`) are unaffected by this — same offline-sync protocol
-as before; only the storage backend behind `gateway/reminders/store.py` changed.
 
 ## Install as a launchd service (Mac)
 
@@ -169,8 +164,7 @@ design is `meta/specs/playrunner/01-design.md`. The deployer that preceded it
 
 Every `/mcp` request emits one structured line via the `gateway.usage` logger —
 to stdout prefixed `usage `, and to `GATEWAY_USAGE_LOG__PATH` as pure JSONL when
-set. `/v1/*` is not covered (it is slated for removal — see
-[issue #1](https://github.com/awfulwoman/gateway/issues/1)).
+set.
 
 ```json
 {"ts":"2026-09-10T19:33:54.796984Z","caller":"laptop","ip":"127.0.0.1",

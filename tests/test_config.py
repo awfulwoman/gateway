@@ -2,15 +2,8 @@ from __future__ import annotations
 from gateway.config import Config
 
 
-def test_reminders_api_tokens_split_from_env(monkeypatch):
-    monkeypatch.setenv("GATEWAY_REMINDERS__API_TOKENS", "device-a, device-b,device-c")
-    config = Config()
-    assert config.reminders.api_tokens == ["device-a", "device-b", "device-c"]
-
-
-def test_reminders_api_tokens_defaults_empty():
-    config = Config()
-    assert config.reminders.api_tokens == []
+def test_reminders_config_has_no_api_tokens():
+    assert not hasattr(Config().reminders, "api_tokens")
 
 
 def test_radicale_config_from_env(monkeypatch):

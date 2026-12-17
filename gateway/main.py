@@ -11,7 +11,6 @@ from mcp.server.fastmcp import FastMCP
 from gateway import auth
 from gateway.config import Config
 from gateway.http_auth import BearerAuthMiddleware
-from gateway.reminders import http as reminders_http
 from gateway.tools import calendar, contacts, reminders, owntracks, ebay, micropub, webmentions
 from gateway.usage import UsageLogMiddleware
 
@@ -82,7 +81,6 @@ async def _run_http(mcp: FastMCP, config: Config) -> None:
     if not clients:
         logger.warning("MCP HTTP auth DISABLED — set GATEWAY_SERVER__AUTH_TOKENS to require a bearer token on /mcp")
     app = mcp.streamable_http_app()
-    app.router.routes.extend(reminders_http.routes)
     app = NoSseStreamMiddleware(app)
     app = BearerAuthMiddleware(app, clients)
     if config.usage_log.enabled:
@@ -104,7 +102,6 @@ def create_server(config: Config) -> FastMCP:
     calendar.register(mcp)
     reminders.init(config.reminders, config.reminders_server)
     reminders.register(mcp)
-    reminders_http.init(config.reminders)
 
     contacts.init(config.contacts_server)
     contacts.register(mcp)

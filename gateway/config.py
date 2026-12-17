@@ -48,13 +48,9 @@ class OwnTracksConfig(BaseModel):
 
 
 class RemindersConfig(BaseModel):
-    api_tokens: Annotated[list[str], NoDecode] = []
+    """Geocoding for the Reminders tools' location_name. The /v1 sync API and
+    its api_tokens were removed (gateway#1); the iOS client never shipped."""
     nominatim_url: str = ""
-
-    @field_validator("api_tokens", mode="before")
-    @classmethod
-    def _split_tokens(cls, v):
-        return _split_csv(v)
 
 
 class RadicaleConfig(BaseModel):
