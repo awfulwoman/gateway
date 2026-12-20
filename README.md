@@ -112,7 +112,7 @@ set.
 ```json
 {"ts":"2026-09-10T19:33:54.796984Z","caller":"laptop","ip":"127.0.0.1",
  "ua":"claude-code/1.2","status":200,"duration_ms":9.4,
- "method":"tools/call","tool":"list_calendars","args":{"limit":3},"rpc_id":1}
+ "method":"tools/call","tool":"list_posts","args":{"limit":3},"rpc_id":1}
 ```
 
 `caller` is the label of the matched `GATEWAY_SERVER__AUTH_TOKENS` entry, or
