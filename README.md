@@ -1,5 +1,15 @@
 # Gateway Server
 
+> **Retired 2026-12-20.** Gateway's tools were split into dedicated MCP servers
+> ([meta#72](https://github.com/awfulwoman/meta/issues/72)):
+> [mcp-devops](https://github.com/awfulwoman/mcp-devops),
+> [mcp-email](https://github.com/awfulwoman/mcp-email),
+> [mcp-pim](https://github.com/awfulwoman/mcp-pim),
+> [mcp-knowledge](https://github.com/awfulwoman/mcp-knowledge),
+> [mcp-indieweb](https://github.com/awfulwoman/mcp-indieweb),
+> [mcp-location](https://github.com/awfulwoman/mcp-location) and
+> [mcp-ebay](https://github.com/awfulwoman/mcp-ebay). This repository is archived.
+
 MCP server providing Claude Code access to personal services: OwnTracks location, eBay listings (read-only, via eBay's Browse API), micropub draft-post publishing ([micropub-server](https://github.com/awfulwoman/micropub-server)), and webmention review/reject/send ([webmention-server](https://github.com/awfulwoman/webmention-server)).
 
 ## Tools (13 total)
