@@ -1,14 +1,11 @@
 # Gateway Server
 
-MCP server providing Claude Code access to personal services: Calendar (backed by real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server)), Contacts (backed by real macOS Contacts via [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server)), Reminders (backed by real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server)), OwnTracks location, and eBay listings (read-only, via eBay's Browse API).
+MCP server providing Claude Code access to personal services: OwnTracks location, eBay listings (read-only, via eBay's Browse API), micropub draft-post publishing ([micropub-server](https://github.com/awfulwoman/micropub-server)), and webmention review/reject/send ([webmention-server](https://github.com/awfulwoman/webmention-server)).
 
-## Tools (31 total)
+## Tools (13 total)
 
 | Group | Tools |
 |---|---|
-| **Calendar** | `list_calendars`, `list_calendar_events`, `search_calendar_events`, `create_calendar_event`, `update_calendar_event`, `delete_calendar_event` |
-| **Reminders** | `list_reminder_lists`, `list_reminders`, `create_reminder`, `complete_reminder`, `delete_reminder`, `search_reminders` |
-| **Contacts** | `lookup_contact`, `search_contacts`, `list_contacts`, `create_contact`, `update_contact`, `delete_contact` |
 | **OwnTracks** | `get_current_location`, `get_location_history`, `list_tracked_devices` |
 | **Micropub** (draft posts on awfulwoman.com) | `create_post`, `update_post`, `get_post`, `list_posts`, `upload_media` |
 | **Webmentions** (review/reject/send) | `list_webmentions`, `reject_webmention`, `send_webmentions` |
@@ -45,63 +42,11 @@ docker build -t gateway .
 docker run -d --name gateway -p 4000:4000 --env-file .env gateway
 ```
 
-Contacts, Reminders, and Calendar are backed by apple-contacts-server /
-apple-reminders-server / apple-calendar-server, reached over HTTP via
-`GATEWAY_CONTACTS_SERVER__*` / `GATEWAY_REMINDERS_SERVER__*` /
-`GATEWAY_CALENDAR_SERVER__*` — all three run natively on Malcolm (the always-on Mac,
-for Contacts/EventKit access), not in this container. All three work the same in the
-container as on macOS — no platform-specific dependency to exclude here. See
+See
 [`meta/specs/gateway/2026-07-19-docker-deployment-design.md`](https://github.com/awfulwoman/meta/blob/main/specs/gateway/2026-07-19-docker-deployment-design.md)
 for the design and
 [`docs/superpowers/plans/2026-07-19-docker-deployment.md`](docs/superpowers/plans/2026-07-19-docker-deployment.md)
 for the implementation plan (container image, Ansible role, host migration).
-
-## apple-calendar-server setup (Calendar)
-
-Calendar events are backed by real Apple Calendar (via `EventKit`), fronted by a
-small authorised REST API — [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server) —
-running natively on Malcolm, the always-on Mac (EventKit is macOS-only and needs a
-logged-in GUI session for the Calendar permission grant, so it can't run in this
-container). This replaced Google Calendar as the calendar backend, mirroring the
-Reminders migration below: multiple calendars are first-class (see
-`list_calendars`), and events created on any Apple device — not just through
-Gateway — show up here too.
-
-1. Deploy apple-calendar-server on Malcolm (see its own README, and the infra role
-   `system-apple-calendar-server`).
-2. Set `GATEWAY_CALENDAR_SERVER__BASE_URL` and `__BEARER_TOKEN` to match.
-
-## apple-contacts-server setup (Contacts)
-
-Contacts are backed by real macOS Contacts (via the `Contacts` framework), fronted by
-a small authorised REST API — [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server) —
-running natively on Malcolm, the always-on Mac (the Contacts framework is macOS-only
-and needs a logged-in GUI session for the permission grant, so it can't run in this
-container). This replaced Radicale as the contacts backend, mirroring the Reminders
-migration below: contacts created via Siri, another device, or the Contacts app show
-up here too, instead of only ever seeing writes that went through Gateway itself.
-
-1. Deploy apple-contacts-server on Malcolm (see its own README, and the infra role
-   `system-apple-contacts-server`).
-2. Set `GATEWAY_CONTACTS_SERVER__BASE_URL` and `__BEARER_TOKEN` to match.
-
-There's no LWW/tombstone contract for Contacts — see
-[`meta/specs/gateway/2026-07-19-radicale-contacts-reminders-design.md`](https://github.com/awfulwoman/meta/blob/main/specs/gateway/2026-07-19-radicale-contacts-reminders-design.md)
-for the original Radicale-backed design this backend swap builds on.
-
-## apple-reminders-server setup (Reminders)
-
-Reminders are backed by real Apple Reminders (via `EventKit`), fronted by a small
-authorised REST API — [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server) —
-running natively on Malcolm, the always-on Mac (EventKit is macOS-only and needs a
-logged-in GUI session for the Reminders permission grant, so it can't run in this
-container). This replaced Radicale as the reminders backend so that reminders created
-via Siri, the Reminders widget, or any Apple device show up through Gateway too,
-instead of only ever seeing writes that went through Gateway itself.
-
-1. Deploy apple-reminders-server on Malcolm (see its own README, and the infra role
-   `system-apple-reminders-server`).
-2. Set `GATEWAY_REMINDERS_SERVER__BASE_URL` and `__BEARER_TOKEN` to match.
 
 ## Install as a launchd service (Mac)
 
@@ -137,8 +82,6 @@ All config via environment variables (or `.env` file):
 
 | Variable | Description |
 |---|---|
-| `GATEWAY_CALENDAR_SERVER__BASE_URL` | apple-calendar-server base URL (see apple-calendar-server setup above) |
-| `GATEWAY_CALENDAR_SERVER__BEARER_TOKEN` | apple-calendar-server bearer token |
 | `GATEWAY_MICROPUB__BASE_URL` | micropub-server URL (`https://indie.awfulwoman.com`), for the draft-post tools |
 | `GATEWAY_MICROPUB__TOKEN` | micropub-server access token with scopes `draft update media` and no `delete` (make it with `micropub-server token --scope "draft update media"`), so agents can only create and edit drafts |
 | `GATEWAY_WEBMENTIONS__BASE_URL` | webmention-server URL (`https://webmention.awfulwoman.com`), for the Webmention review tools |
