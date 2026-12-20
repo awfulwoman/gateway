@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from gateway import auth
 from gateway.config import Config
 from gateway.http_auth import BearerAuthMiddleware
-from gateway.tools import calendar, contacts, reminders, owntracks, ebay, micropub, webmentions
+from gateway.tools import owntracks, ebay, micropub, webmentions
 from gateway.usage import UsageLogMiddleware
 
 logger = logging.getLogger("gateway")
@@ -97,14 +97,6 @@ async def _run_http(mcp: FastMCP, config: Config) -> None:
 
 def create_server(config: Config) -> FastMCP:
     mcp = FastMCP("gateway", host=config.server.host, port=config.server.port, stateless_http=True, json_response=True)
-
-    calendar.init(config.calendar_server)
-    calendar.register(mcp)
-    reminders.init(config.reminders, config.reminders_server)
-    reminders.register(mcp)
-
-    contacts.init(config.contacts_server)
-    contacts.register(mcp)
 
     owntracks.init(config.owntracks)
     owntracks.register(mcp)

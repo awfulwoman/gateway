@@ -7,13 +7,6 @@ def _split_csv(v):
     return [t.strip() for t in v.split(",") if t.strip()] if isinstance(v, str) else v
 
 
-class CalendarServerConfig(BaseModel):
-    """apple-calendar-server on Malcolm — real Apple Calendar via EventKit,
-    replacing Google Calendar as gateway's calendar backend."""
-    base_url: str = ""
-    bearer_token: str = ""
-
-
 class EbayConfig(BaseModel):
     """Backs the eBay tools, which call eBay's Browse API directly with an
     application (client-credentials) token — no eBay user login involved.
@@ -47,39 +40,6 @@ class OwnTracksConfig(BaseModel):
     owntracks_device: str = ""
 
 
-class RemindersConfig(BaseModel):
-    """Geocoding for the Reminders tools' location_name. The /v1 sync API and
-    its api_tokens were removed (gateway#1); the iOS client never shipped."""
-    nominatim_url: str = ""
-
-
-class RadicaleConfig(BaseModel):
-    """CardDAV storage backend, formerly used for Contacts. No longer read by any
-    registered tool — Reminders moved off Radicale onto RemindersServerConfig, and
-    Contacts has since moved onto ContactsServerConfig below (see
-    gateway/reminders/store.py and gateway/contacts_server/store.py). Kept only for
-    the historical one-shot migration scripts under scripts/ that still speak
-    CardDAV directly; safe to delete once those are retired."""
-    base_url: str = ""
-    username: str = ""
-    password: str = ""
-    contacts_path: str = ""
-
-
-class RemindersServerConfig(BaseModel):
-    """apple-reminders-server on Malcolm — real Apple Reminders via EventKit,
-    replacing Radicale as the reminders backend."""
-    base_url: str = ""
-    bearer_token: str = ""
-
-
-class ContactsServerConfig(BaseModel):
-    """apple-contacts-server on Malcolm — real macOS Contacts via the Contacts
-    framework, replacing Radicale as the contacts backend."""
-    base_url: str = ""
-    bearer_token: str = ""
-
-
 class ServerConfig(BaseModel):
     host: str = "127.0.0.1"
     port: int = 4000
@@ -109,14 +69,9 @@ class Config(BaseSettings):
         env_file_encoding="utf-8",
     )
 
-    calendar_server: CalendarServerConfig = CalendarServerConfig()
     ebay: EbayConfig = EbayConfig()
     micropub: MicropubConfig = MicropubConfig()
     webmentions: WebmentionsConfig = WebmentionsConfig()
     owntracks: OwnTracksConfig = OwnTracksConfig()
-    reminders: RemindersConfig = RemindersConfig()
-    radicale: RadicaleConfig = RadicaleConfig()
-    reminders_server: RemindersServerConfig = RemindersServerConfig()
-    contacts_server: ContactsServerConfig = ContactsServerConfig()
     server: ServerConfig = ServerConfig()
     usage_log: UsageLogConfig = UsageLogConfig()
